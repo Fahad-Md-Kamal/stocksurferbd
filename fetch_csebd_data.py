@@ -3,6 +3,7 @@
 __author__ = "Sk Farhad"
 __copyright__ = "Copyright (c) 2024 The Python Packaging Authority"
 
+import os
 import pandas as pd
 
 from stocksurferbd_pkg import PriceData
@@ -10,6 +11,7 @@ from stocksurferbd_pkg import PriceData
 
 CUR_FILE_NAME = 'csebd_current_data.xlsx'
 HISTORY_FOLDER = 'dse_history_data'
+os.makedirs(HISTORY_FOLDER, exist_ok=True)
 
 
 loader = PriceData()

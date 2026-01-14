@@ -6,12 +6,14 @@ __copyright__ = "Copyright (c) 2024 The Python Packaging Authority"
 import os
 import sys
 import pandas as pd
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from stocksurferbd_pkg import PriceData
 
 
 CUR_FILE_NAME = 'dsebd_current_data.xlsx'
 HISTORY_FOLDER = 'dse_history_data'
+os.makedirs(HISTORY_FOLDER, exist_ok=True)
 
 
 loader = PriceData()
@@ -58,36 +60,65 @@ def append_historical_data(symbol, df_cur, csv_path=''):
     df_history.to_csv(csv_path, index=False)
 
 
-def fetch_all_stock_data():
+def _fetch_single_symbol(sym):
+    local_loader = PriceData()
+    local_loader.save_history_data(
+        sym, file_path=HISTORY_FOLDER, file_name=sym + '_history_data.xlsx'
+    )
+
+
+def fetch_all_stock_data(max_workers=16, limit=None):
     loader.save_current_data(file_name=CUR_FILE_NAME)
     df = pd.read_excel(CUR_FILE_NAME)
     symbols = df['TRADING_CODE'].values
-    for sym in symbols:
-        print('Downloading ' + sym + " data.....")
-        try:
-            loader.save_history_data(
-                sym, file_path=HISTORY_FOLDER, file_name=sym + '_history_data.xlsx'
-            )
-            print('Downloading ' + sym + " Finished!")
-        except Exception as e:
-            print("ERROR: " + str(e))
+    target_symbols = symbols[:limit] if isinstance(limit, int) and limit > 0 else symbols
+
+    print(f"Starting downloads for {len(target_symbols)} symbols with {max_workers} workers...")
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(_fetch_single_symbol, sym): sym for sym in target_symbols}
+        for future in as_completed(futures):
+            sym = futures[future]
+            try:
+                future.result()
+                print('Downloading ' + sym + ' Finished!')
+            except Exception as e:
+                print('ERROR ' + sym + ': ' + str(e))
     print('Data extraction finished')
 
 
-def append_all_stock_data():
+def _append_single_symbol(sym, df_cur):
+    append_historical_data(sym, df_cur, csv_path=HISTORY_FOLDER)
+
+
+def append_all_stock_data(max_workers=16, limit=None):
     loader.save_current_data(file_name=CUR_FILE_NAME)
     df_cur = pd.read_excel(CUR_FILE_NAME)
     symbols = df_cur['TRADING_CODE'].values
-    for sym in symbols:
-        print('Appending ' + sym + " data.....")
-        try:
-            append_historical_data(sym, df_cur, csv_path=HISTORY_FOLDER)
-            print('Appending ' + sym + " Finished!")
-        except Exception as e:
-            print(sym + " ERROR: " + str(e))
+    target_symbols = symbols[:limit] if isinstance(limit, int) and limit > 0 else symbols
+
+    print(f"Starting append for {len(target_symbols)} symbols with {max_workers} workers...")
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(_append_single_symbol, sym, df_cur): sym for sym in target_symbols}
+        for future in as_completed(futures):
+            sym = futures[future]
+            try:
+                future.result()
+                print('Appending ' + sym + ' Finished!')
+            except Exception as e:
+                print(sym + ' ERROR: ' + str(e))
     print('Data extraction finished')
 
 
 if __name__ == "__main__":
-    fetch_all_stock_data()
+    import argparse
+    parser = argparse.ArgumentParser(description="Fetch or append DSEBD data with concurrency")
+    parser.add_argument("--mode", choices=["fetch", "append"], default="fetch", help="Operation mode")
+    parser.add_argument("--workers", type=int, default=4, help="Number of concurrent workers")
+    parser.add_argument("--limit", type=int, default=None, help="Limit number of symbols to process")
+    args = parser.parse_args()
+
+    if args.mode == "fetch":
+        fetch_all_stock_data(max_workers=args.workers, limit=args.limit)
+    else:
+        append_all_stock_data(max_workers=args.workers, limit=args.limit)
 

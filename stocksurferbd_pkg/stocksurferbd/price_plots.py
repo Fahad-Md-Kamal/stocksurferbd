@@ -129,6 +129,8 @@ class CandlestickPlot(object):
         data, plots = self.data, self.plots
         bb_n = self.data_n + self.bb_period
         bb_data = data[-bb_n:]
+        if len(bb_data) < self.bb_period:
+            return
         data_cl = bb_data['Close'].values.tolist()
         bb_u = bb_up(data_cl, self.bb_period)[-self.data_n:]
         bb_l = bb_low(data_cl, self.bb_period)[-self.data_n:]
@@ -144,6 +146,8 @@ class CandlestickPlot(object):
     def add_macd_plots(self, panel=1):
         data, plots = self.data, self.plots
         color_up, color_down = self.color_up, self.color_down
+        if len(data) < max(self.macd_slow, self.macd_fast) + self.macd_smooth:
+            return
         macd, macd_signal, macd_hist = self.get_macd(data['Close'])
 
         colors = [color_up if v >= 0 else color_down for v in macd_hist]
@@ -170,6 +174,8 @@ class CandlestickPlot(object):
         data, plots = self.data, self.plots
         rsi_n = self.data_n + self.rsi_period
         rsi_data = data[-rsi_n:]
+        if len(rsi_data) < self.rsi_period:
+            return
         color_up, color_down = self.color_up, self.color_down
         rsi = RSI(rsi_data['Close'], period=self.rsi_period)[-self.data_n:]
 
@@ -198,6 +204,8 @@ class CandlestickPlot(object):
         color_up, color_down = self.color_up, self.color_down
         data, plots = self.data, self.plots
         vol_data = data[-self.data_n:]
+        if len(vol_data) == 0:
+            return
         vol_colors = vol_data.apply(
             lambda x: color_up if x['Close'] > x['Open'] else color_down,
             axis=1
@@ -215,6 +223,8 @@ class CandlestickPlot(object):
         data, plots = self.data, self.plots
         color_up, color_down = self.color_up, self.color_down
         fr_data = data[-self.data_n:]
+        if len(fr_data) < 10:
+            return
         ind = Indicators(fr_data)
         ind.fractals(column_name_high='fr_high', column_name_low='fr_low')
         fr_data = ind.df
@@ -242,6 +252,8 @@ class CandlestickPlot(object):
         self.add_vol_plots(vol_panel=3)
         custom_nc = self.get_nc_style()
         data_mpl = self.data[['Date', 'Open', 'Close', 'Volume', 'High', 'Low']][-self.data_n:]
+        if len(data_mpl) < 5:
+            raise ValueError("Not enough data to plot candlestick chart")
         fig, axlist = mplf.plot(
             data_mpl,
             type='candle',
